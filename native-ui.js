@@ -154,6 +154,7 @@ async function desktopApiReply(c,a,job) {
     }
     if(event.type==='tool-result'){
       const r=event.result;
+      if(job.taskContext){const compact={...r};for(const key of ['text','stdout','stderr','output'])if(typeof compact[key]==='string')compact[key]=compact[key].slice(-12000);(job.lastEvidence||=[]).push({name:event.name,failed:!!event.failed,result:compact,time:Date.now()});}
       const labels={list_files:'已列出项目文件',read_file:'已读取 '+(r.path||'文件'),propose_file:r.approved?'已写入 '+r.path:'未写入文件',run_command:r.approved?'命令结束，退出码 '+r.exitCode:'未执行命令',web_fetch:'已读取网页'};
       let text=a.name+' · '+(event.failed?'工具失败：'+r.error:labels[event.name]||'工具已完成');
       if(event.name==='run_command'&&r.stdout)text+='\n'+r.stdout.slice(0,600);
@@ -163,11 +164,13 @@ async function desktopApiReply(c,a,job) {
   try {
     const result=await desktop.startAgent({id,chatId:c.id,agent:JSON.parse(JSON.stringify(a)),humanName:state.settings.name,
       memberNames:[state.settings.name,...c.members.map(id=>agent(id)?.name).filter(Boolean)],goal:c.goal||'',
-      history:historyFor(c,a),settings:{...job.config,openaiKey:'',anthropicKey:'',deepseekKey:''}});
+      taskContext:job.taskContext||null,history:historyFor(c,a),settings:{...job.config,openaiKey:'',anthropicKey:'',deepseekKey:''}});
     if(!alive(c,job))throw new DOMException('已停止','AbortError');
     if(!message){job.typing=null;message=addMessage(c,a.id,result.text,[],{model:a.model,modelProvider:a.provider});}
     // IPC 的增量事件与 invoke 完成回调可能交错；最终以主进程完整文本收尾。
     message.text=result.text;
+    job.lastEvidence=result.evidence||[];
+    if(job.taskContext)message.taskId=job.taskContext.id;
     if(result.performance)message.performance=result.performance;
     updateStream(c,message);
     persist();renderList();return result.text;

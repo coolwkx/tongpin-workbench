@@ -1,6 +1,6 @@
 # 同频工作台 · Tongpin Workbench
 
-微信风格的 Windows 多 Agent 协作聊天工作台。当前版本 **1.6.0**，使用 Electron 与原生 HTML/CSS/JavaScript，应用代码没有运行时 npm 依赖。
+微信风格的 Windows 多 Agent 协作聊天工作台。当前版本 **1.7.0**，使用 Electron 与原生 HTML/CSS/JavaScript，应用代码没有运行时 npm 依赖。
 
 ## 功能
 
@@ -59,3 +59,7 @@ API Key 由 Windows 加密保存，渲染页面不接收明文。Codex 登录由
 ## 授权与素材
 
 项目当前声明为 UNLICENSED，未授予公开使用授权。品牌素材来源及许可见 assets/brands/SOURCES.txt 和 LICENSE-lobe-icons.txt。Electron/Chromium 的许可证随打包运行时分发。
+
+## 结构化多 Agent 任务
+
+群聊点击「协作任务」，分配规划、开发、测试、审核负责人并开启执行模式。开发实际写文件，测试运行命令，审核实际读文件；只有证据门槛满足才进入人工验收。支持一次返工、轮次限制、断点继续和历史记录。详见 [协作任务说明](协作任务说明.md)。

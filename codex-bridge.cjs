@@ -103,7 +103,7 @@ class CodexBridge extends EventEmitter{
     if(signal.aborted)throw cancelled();phase('连接本机 Codex');const available=await this.listModels();
     const model=available.models.find(m=>m.id===data.agent.model);
     if(!model)throw Error('此模型不在本机 Codex 目录中，请在聊天中重新选择');
-    const options=data.settings.codexOptions?.[data.agent.id]||{},purpose=options.purpose==='code'?'code':'chat';
+    const options=data.settings.codexOptions?.[data.agent.id]||{},purpose=data.taskContext||options.purpose==='code'?'code':'chat';
     const effort=options.effort||(model.efforts.some(e=>e.id==='low')?'low':model.defaultEffort||model.efforts[0]?.id);
     if(effort==='ultra')throw Error('当前工作台暂不支持 Ultra 自动子 Agent，请选择最高或以下强度');
     if(!model.efforts.some(e=>e.id===effort))throw Error('该模型不支持所选思考强度，请刷新目录后选择');

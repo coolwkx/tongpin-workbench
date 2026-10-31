@@ -134,18 +134,21 @@ function installIPC(){
   handle('agent-start',async data=>{
     if(!data||typeof data.id!=='string'||data.id.length>100||active.has(data.id)||!Array.isArray(data.history)||!Array.isArray(data.memberNames)||!data.agent||typeof data.agent.id!=='string')throw Error('协作请求格式无效');
     if(active.size>=4)throw Error('最多同时运行 4 个模型请求');
+    // 审核步骤的工具权限由后端收紧，不能只依靠提示词。
+    if(data.taskContext&&['plan','review'].includes(data.taskContext.stage)){data.agent={...data.agent,readOnlyTask:true,tools:{...data.agent.tools,code:false}};}
     const controller=new AbortController();active.set(data.id,controller);
-    let receivedText='';
+    let receivedText='';const evidence=[];
     usage.start({id:data.id,agentId:data.agent.id,agentName:data.agent.name,chatId:data.chatId,provider:data.agent.provider,model:data.agent.model,mode:data.agent.provider==='openai'&&data.settings?.openaiTransport==='codex'?'codex':'api',
       prompt:data.agent.role+'\n'+data.goal+'\n'+JSON.stringify(data.history)});
     const emit=value=>{
+      if(value.type==='tool-result'){const r=value.result||{};const compact={...r};for(const k of ['text','stdout','stderr','output'])if(typeof compact[k]==='string')compact[k]=compact[k].slice(-12000);if(evidence.length<80)evidence.push({name:value.name,failed:!!value.failed,result:compact,time:Date.now()});}
       if(value.type==='request-start')usage.progress(data.id,{networkStarted:true});
       if(value.type==='delta'){receivedText+=value.text;usage.progress(data.id,{text:receivedText});}
       if(value.type==='usage')usage.progress(data.id,{usage:value.usage});
       send('agent-event',{id:data.id,...value});
     };
     try{const runner=data.agent.provider==='openai'&&data.settings?.openaiTransport==='codex'?codex:engine;
-      const result=await runner.run(data,controller.signal,emit);usage.progress(data.id,{usage:result.usage});usage.finish(data.id,'success',result.text);emit({type:'done',...result});return result;}
+      const result=await runner.run(data,controller.signal,emit);result.evidence=evidence;usage.progress(data.id,{usage:result.usage});usage.finish(data.id,'success',result.text);emit({type:'done',...result});return result;}
     catch(e){usage.finish(data.id,controller.signal.aborted?'cancelled':'error',receivedText);emit({type:controller.signal.aborted?'cancelled':'error',message:e.message});throw e;}
     finally{active.delete(data.id);send('usage-updated',usage.summary());}
   });

@@ -625,6 +625,7 @@ function startTask(c, text, force = false) {
       agents[0]
     ] : agents
   }
+  if(c.type==='group'&&c.taskEnabled)targets=agents;
   if (!targets?.length) return;
   const max = state.settings.mode === 'demo' ? Math.min(3, state.settings.maxRounds) : state.settings
     .maxRounds;

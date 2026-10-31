@@ -1,0 +1,21 @@
+'use strict';
+const assert=require('node:assert/strict');
+const root=require('node:path').resolve(__dirname,'..');
+const F=require(root+'/collaboration.js');
+let count=0;function test(name,fn){fn();console.log('PASS '+name);count++;}
+const e=(name,result,failed=false)=>({name,result,failed});
+test('口头完成无法通过开发',()=>assert.equal(F.assess('develop',[],'任务完成').ok,false));
+test('拒绝写入不能充当产物',()=>assert.equal(F.assess('develop',[e('propose_file',{approved:false})],'完成').ok,false));
+test('实际写入通过开发门槛',()=>assert.equal(F.assess('develop',[e('propose_file',{approved:true,path:'a.js'})],'实现').ok,true));
+test('失败命令阻止测试通过',()=>assert.equal(F.assess('test',[e('run_command',{approved:true,exitCode:1})],'通过').ok,false));
+test('超时命令阻止测试通过',()=>assert.equal(F.assess('test',[e('run_command',{approved:true,exitCode:0,timedOut:true})],'通过').ok,false));
+test('不能用成功命令覆盖失败命令',()=>assert.equal(F.assess('test',[e('run_command',{approved:true,exitCode:1}),e('run_command',{approved:true,exitCode:0})],'通过').ok,false));
+test('成功命令留下验证证据',()=>assert.equal(F.assess('test',[e('run_command',{approved:true,exitCode:0})],'通过').ok,true));
+test('空口审核不通过',()=>assert.equal(F.assess('review',[],'[验收:通过]').ok,false));
+test('读过文件仍需明确判定',()=>assert.equal(F.assess('review',[e('read_file',{path:'a.js'})],'任务完成').ok,false));
+test('矛盾审核阻止通过',()=>assert.equal(F.assess('review',[e('read_file',{})],'[验收:通过] [验收:返工]').ok,false));
+test('审核文件失败阻止通过',()=>assert.equal(F.assess('review',[e('read_file',{error:'失败'},true)],'[验收:通过]').ok,false));
+test('实际读取加明确结论进入待验收',()=>{const t=F.create('目标',{});for(const stage of F.stages)F.finish(t,{stage,ok:true});assert.equal(t.status,'done');assert.equal(t.steps.length,4);});
+test('失败保留步骤且阻塞',()=>{const t=F.create('目标',{});F.finish(t,{ok:false,reason:'缺证据'});assert.equal(t.status,'blocked');assert.equal(t.reason,'缺证据');});
+test('后端限制审核写入和命令',()=>{const {ProjectTools}=require(root+'/tools.cjs');const t=new ProjectTools(()=>root);const defs=t.definitions({readOnlyTask:true,tools:{files:true,code:false}}).map(d=>d.name);assert(defs.includes('read_file'));assert(!defs.includes('propose_file'));assert(!defs.includes('run_command'));});
+console.log('Checks: '+count);
