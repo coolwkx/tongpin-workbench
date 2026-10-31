@@ -11,6 +11,7 @@ const {PROVIDERS}=require('./providers.cjs');
 const {ModelCatalog}=require('./model-catalog.cjs');
 const {CodexBridge}=require('./codex-bridge.cjs');
 const {ClaudeBridge}=require('./claude-bridge.cjs');
+const approvalPolicy=require('./approval-policy.cjs');
 let claudeCode=null;
 let codex=null;
 
@@ -35,21 +36,23 @@ function log(event,detail){
   try{fs.appendFileSync(path.join(dataDir,'events.log'),JSON.stringify({time:new Date().toISOString(),event,detail})+'\n');}catch{}
 }
 function checkSender(e){if(!win||e.sender!==win.webContents||e.senderFrame!==win.webContents.mainFrame)throw Error('无权访问此桌面接口');}
-function info(){return {version:app.getVersion(),packaged:app.isPackaged,dataDir,workspaceRoot:prefs.workspaceRoot||'',closeBehavior:prefs.closeBehavior,secrets:vault?.status()||{},providers:PROVIDERS,warning:bootWarning};}
+function info(){return {version:app.getVersion(),packaged:app.isPackaged,dataDir,workspaceRoot:prefs.workspaceRoot||'',closeBehavior:prefs.closeBehavior,approvalMode:approvalPolicy.getPolicy(prefs,prefs.workspaceRoot).mode,secrets:vault?.status()||{},providers:PROVIDERS,warning:bootWarning};}
 function persistPrefs(){store.write('desktop.json',prefs);}
 function show(){if(win){if(win.isMinimized())win.restore();win.show();win.focus();}}
 
 // 审批通过独立 IPC token 对应当前操作；取消协作或关闭应用时立即撤销等待。
 function approve(details,signal){
   if(signal?.aborted)return Promise.reject(Object.assign(Error('已停止'),{name:'AbortError'}));
+  const policyRoot=prefs.workspaceRoot,decision=approvalPolicy.decide(prefs,policyRoot,details);
+  if(decision.auto){approvalPolicy.audit(prefs,policyRoot,details,true,true);persistPrefs();send('approval-auto',{kind:details.kind,path:details.path,reason:decision.reason,time:Date.now()});return Promise.resolve(true);}
   return new Promise((resolve,reject)=>{
     const id=randomUUID();
-    const finish=value=>{clearTimeout(timer);signal?.removeEventListener('abort',abort);approvals.delete(id);send('approval-dismiss',{id});resolve(value);};
+    const finish=value=>{clearTimeout(timer);signal?.removeEventListener('abort',abort);approvals.delete(id);try{approvalPolicy.audit(prefs,policyRoot,details,value,false);persistPrefs();}catch{send('approval-dismiss',{id});reject(Error('审批记录保存失败，操作未获批准'));return;}send('approval-dismiss',{id});resolve(value);};
     const abort=()=>{clearTimeout(timer);approvals.delete(id);send('approval-dismiss',{id});reject(Object.assign(Error('已停止'),{name:'AbortError'}));};
     const timer=setTimeout(()=>finish(false),10*60*1000);
-    approvals.set(id,{finish});
+    approvals.set(id,{finish,details,root:policyRoot,rememberable:decision.rememberable});
     signal?.addEventListener('abort',abort,{once:true});
-    send('approval-request',{id,...details});
+    send('approval-request',{id,...details,rememberable:decision.rememberable!==false,policyReason:decision.reason});
     if(!smoke)show();
   });
 }
@@ -63,6 +66,8 @@ function installIPC(){
   ipcMain.on('state-save',(e,state)=>{try{checkSender(e);store.schedule(state);}catch(err){send('desktop-error',err.message);}});
   ipcMain.on('state-flush',(e,state)=>{try{checkSender(e);store.flush(state);e.returnValue={ok:true};}catch(err){e.returnValue={ok:false,error:err.message};}});
   handle('get-info',info);
+  handle('approval-policy-get',()=>({projectRoot:prefs.workspaceRoot||'',...approvalPolicy.getPolicy(prefs,prefs.workspaceRoot),recent:(prefs.approvalAudit||[]).filter(x=>x.project===approvalPolicy.projectKey(prefs.workspaceRoot)).slice(-20).reverse()}));
+  handle('approval-policy-set',value=>{const result=approvalPolicy.setPolicy(prefs,prefs.workspaceRoot,value);persistPrefs();send('desktop-info',info());return {projectRoot:prefs.workspaceRoot,...result};});
   handle('list-provider-models',args=>catalog.get(args));
   handle('codex-status',()=>codex.status());
   handle('claude-code-status',()=>claudeCode.status());
@@ -157,7 +162,7 @@ function installIPC(){
     finally{active.delete(data.id);send('usage-updated',usage.summary());}
   });
   ipcMain.on('agent-cancel',(e,id)=>{try{checkSender(e);active.get(id)?.abort();}catch{}});
-  ipcMain.on('approval-response',(e,response)=>{try{checkSender(e);approvals.get(response.id)?.finish(response.approved===true);}catch{}});
+  ipcMain.on('approval-response',(e,response)=>{try{checkSender(e);const item=approvals.get(response.id);if(!item)return;if(response.approved===true&&response.remember===true&&item.rememberable){try{approvalPolicy.remember(prefs,prefs.workspaceRoot,item.details);persistPrefs();send('desktop-info',info());}catch(err){send('desktop-error',err.message);}}item.finish(response.approved===true);}catch{}});
   ipcMain.on('window-action',(e,action)=>{
     checkSender(e);
     if(action==='minimize')win.minimize();

@@ -1,0 +1,24 @@
+ 'use strict';
+const assert=require('node:assert/strict');const P=require('../approval-policy.cjs');
+const root='D:\\fixture\\project',prefs={};let checks=0;
+function check(name,fn){fn();checks++;console.log('PASS '+name);}
+const write=(file='src/app.js')=>({kind:'write',projectRoot:root,path:file});
+const command=text=>({kind:'command',cwd:root,command:text});
+check('default manual',()=>assert(!P.decide(prefs,root,write()).auto));
+check('file mode allows ordinary project files',()=>{P.setPolicy(prefs,root,{mode:'files',commands:[]});assert(P.decide(prefs,root,write()).auto);});
+check('file mode does not approve commands',()=>assert(!P.decide(prefs,root,command('npm test')).auto));
+check('sensitive config always manual',()=>{for(const p of ['.env','.env.local','.git/config','.claude/settings.json','auth.json','secrets.json','key.pem','config/key.clixml'])assert(!P.decide(prefs,root,write(p)).auto,p);});
+check('absolute and traversal files not auto approved',()=>{for(const p of ['C:\\secret.txt','../out.js','src/../../out.js'])assert(!P.decide(prefs,root,write(p)).auto,p);});
+check('policies do not cross projects',()=>assert(!P.decide(prefs,'D:\\other',write()).auto));
+check('matching command allowed',()=>{P.setPolicy(prefs,root,{mode:'commands',commands:['npm test']});assert(P.decide(prefs,root,command('npm test')).auto);});
+check('no command prefix expansion',()=>{for(const c of ['npm test; Remove-Item x','npm test extra','npm test\nWrite-Output extra'])assert(!P.decide(prefs,root,command(c)).auto,c);});
+check('commands mode does not approve files',()=>assert(!P.decide(prefs,root,write()).auto));
+check('remember files preserves command scope',()=>{P.remember(prefs,root,write());assert.equal(P.getPolicy(prefs,root).mode,'both');});
+check('remember exact command',()=>{P.remember(prefs,root,command('node --version'));assert(P.decide(prefs,root,command('node --version')).auto);});
+check('cannot remember sensitive files',()=>assert.throws(()=>P.remember(prefs,root,write('.env'))));
+check('return to manual revokes automation',()=>{P.setPolicy(prefs,root,{mode:'manual',commands:['npm test']});assert(!P.decide(prefs,root,command('npm test')).auto);assert(!P.decide(prefs,root,write()).auto);});
+check('invalid settings rejected',()=>{assert.throws(()=>P.setPolicy(prefs,root,{mode:'anything',commands:[]}));assert.throws(()=>P.setPolicy(prefs,'',{mode:'files',commands:[]}));});
+check('multi-line commands stay one exact grant',()=>{P.setPolicy(prefs,root,{mode:'commands',commands:['node --version\nnode --help']});assert(!P.decide(prefs,root,command('node --version')).auto);assert(P.decide(prefs,root,command('node --version\nnode --help')).auto);});
+check('audit has hash rather than command text',()=>{const a=P.audit(prefs,root,command('secret-test-token'),true,true);assert(a.commandHash);assert(!JSON.stringify(a).includes('secret-test-token'));});
+check('audit is bounded',()=>{for(let i=0;i<120;i++)P.audit(prefs,root,write(),true,true);assert.equal(prefs.approvalAudit.length,100);});
+console.log('Checks: '+checks);

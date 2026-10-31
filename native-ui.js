@@ -73,7 +73,7 @@ function nativeAPISettings() {
 }
 
 function nativeDesktopSettings() {
-  openModal('设置',`<div class="native-about"><img src="assets/app.png" alt=""><span><b>同频工作台</b><small>独立桌面版 ${esc(desktopInfo.version)}</small></span></div>${field('关闭窗口时',`<select id="native-close-behavior"><option value="tray" ${desktopInfo.closeBehavior==='tray'?'selected':''}>收起到系统托盘，继续运行</option><option value="exit" ${desktopInfo.closeBehavior==='exit'?'selected':''}>退出应用</option></select>`)}<div class="native-status"><strong>当前项目</strong><br>${esc(desktopInfo.workspaceRoot||'尚未选择项目文件夹')}<br><strong>数据位置</strong><br>${esc(desktopInfo.dataDir)}</div><div class="native-project-actions"><button class="btn" data-action="native-choose-project">选择项目文件夹</button><button class="btn" data-action="native-show-data">打开数据目录</button></div><div class="help">红点关闭窗口，黄点最小化，绿点最大化/还原；双击托盘图标可重新打开。项目内读取文件可直接进行，Agent 写文件和运行命令需要你的确认。</div>`,
+  openModal('设置',`<div class="native-about"><img src="assets/app.png" alt=""><span><b>同频工作台</b><small>独立桌面版 ${esc(desktopInfo.version)}</small></span></div>${field('关闭窗口时',`<select id="native-close-behavior"><option value="tray" ${desktopInfo.closeBehavior==='tray'?'selected':''}>收起到系统托盘，继续运行</option><option value="exit" ${desktopInfo.closeBehavior==='exit'?'selected':''}>退出应用</option></select>`)}<div class="native-status"><strong>当前项目</strong><br>${esc(desktopInfo.workspaceRoot||'尚未选择项目文件夹')}<br><strong>数据位置</strong><br>${esc(desktopInfo.dataDir)}</div><div class="native-project-actions"><button class="btn" data-action="native-choose-project">选择项目文件夹</button><button class="btn" data-action="native-show-data">打开数据目录</button></div><div class="help">红点关闭窗口，黄点最小化，绿点最大化/还原；双击托盘图标可重新打开。项目内读取文件可直接进行，Agent 写文件和运行命令按项目审批策略处理，可在自动审批设置中调整。</div>`,
     '<button class="btn" data-action="native-quit">退出应用</button><button class="btn primary" id="save-native-desktop">保存设置</button>',true);
   nativeTabs('desktop');
   $('#save-native-desktop').onclick=async()=>{try{updateDesktopInfo(await desktop.setPreferences({closeBehavior:$('#native-close-behavior').value}));closeModal();toast('桌面设置已保存');}catch(e){toast(e.message,true);}};
@@ -122,12 +122,12 @@ function processApprovalQueue() {
     ? `<div class="native-status"><strong>${esc(item.path)}</strong> · ${item.existed?'修改已有文件':'创建新文件'}</div><div class="approval-grid"><section><label>修改前</label><pre>${esc(item.before||'（新文件）')}</pre></section><section><label>修改后</label><pre>${esc(item.after)}</pre></section></div>`
     : `<div class="native-status">运行目录：${esc(item.cwd)}<br>命令将以当前 Windows 用户权限执行，最长 60 秒。</div><pre class="approval-code">${esc(item.command)}</pre>`;
   openModal(item.kind==='write'?'确认文件修改':'确认执行命令',content,
-    `<button class="btn" id="reject-native-operation">拒绝</button><button class="btn primary" id="approve-native-operation">${item.kind==='write'?'批准写入':'批准执行'}</button>`,true);
+    `${item.rememberable?`<label class="help" style="margin-right:auto"><input type="checkbox" id="remember-native-operation"> ${item.kind==='write'?'以后自动批准此项目的普通文件修改':'以后自动批准此项目的相同完整命令'}</label>`:''}<button class="btn" id="reject-native-operation">拒绝</button><button class="btn primary" id="approve-native-operation">${item.kind==='write'?'批准写入':'批准执行'}</button>`,true);
   modalCleanup=()=>{
     if(!settled)desktop.answerApproval(item.id,false);
     activeApproval=null;setTimeout(processApprovalQueue,0);
   };
-  const answer=value=>{settled=true;desktop.answerApproval(item.id,value);closeModal();};
+  const answer=value=>{settled=true;desktop.answerApproval(item.id,value,value&&!!$('#remember-native-operation')?.checked);closeModal();};
   $('#reject-native-operation').onclick=()=>answer(false);
   $('#approve-native-operation').onclick=()=>answer(true);
 }
@@ -149,7 +149,7 @@ async function desktopApiReply(c,a,job) {
       message.text+=event.text;updateStream(c,message);
     }
     if(event.type==='tool-start'){
-      const labels={list_files:'列出项目文件',read_file:'读取文件',propose_file:'等待文件修改确认',run_command:'等待命令执行确认',web_fetch:'读取网页'};
+      const labels={list_files:'列出项目文件',read_file:'读取文件',propose_file:'提交文件审批',run_command:'提交命令审批',web_fetch:'读取网页'};
       job.label=a.name+' · '+(labels[event.name]||event.name);if(c.id===state.active)renderRun();
     }
     if(event.type==='tool-result'){
