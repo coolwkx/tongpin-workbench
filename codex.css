@@ -1,0 +1,5 @@
+.using-local-codex > :not(.codex-transport-field):not(#codex-local-panel){display:none!important}
+.codex-quota{padding:14px;margin:10px 0;border:1px solid #e6e9e4;border-radius:8px;background:#fafbf9;font-size:13px;color:#525b4f}
+.codex-quota p{margin:7px 0;color:#7d8579;font-size:12px}.codex-quota small{font-size:11px;color:#90978b;line-height:1.7}
+.codex-window{display:grid;gap:5px;margin:12px 0}.codex-window progress{height:6px;width:100%;accent-color:#69af54}
+.codex-controls{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.codex-controls label{display:flex;align-items:center;gap:4px;color:#89917f;font-size:11px}.codex-controls select{max-width:160px}#chat-openai-transport{max-width:170px}

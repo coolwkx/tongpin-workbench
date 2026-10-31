@@ -1,0 +1,61 @@
+# 同频工作台 · Tongpin Workbench
+
+微信风格的 Windows 多 Agent 协作聊天工作台。当前版本 **1.6.0**，使用 Electron 与原生 HTML/CSS/JavaScript，应用代码没有运行时 npm 依赖。
+
+## 功能
+
+- 一个协作群，以及 Claude、ChatGPT、千问、DeepSeek 四个默认单聊。
+- Agent 角色和工具配置、群聊 @ 接力、按会话与群成员选择对应厂商模型。
+- OpenAI 兼容 API、Anthropic Messages、千问、DeepSeek API。
+- 本机 Codex App Server 与 ChatGPT 登录，支持思考强度、标准/快速速度、聊天/编程用途。
+- 流式回复、代码复制、Markdown 标题/列表/表格、附件和 @ 高亮。
+- 本地项目读写、文件差异审批、PowerShell 命令审批和网页读取。
+- Agent Token 计量、独立估算、账户额度快照、导入导出和系统托盘。
+
+## 开发运行
+
+需要 Windows 和 Electron **45.1.0**。从官方发行版解压 Electron 后，用 electron.exe 加仓库目录参数启动。已安装 Node.js/npm 的开发环境也可在仓库目录执行：
+
+```powershell
+npx --yes electron@45.1.0 .
+```
+
+首次启动默认模拟演示。在线 API 需要在本机设置中填写对应 Key 和 Base URL。本机 Codex 模式需要安装 Codex 桌面版并完成 ChatGPT 登录；聊天/编程用途均走 Codex 通道，不是嵌入 ChatGPT 网页端。
+
+## 本地打包
+
+将 Electron 45.1.0 Windows 运行时解压到 `D:/Codex/work/tongpin-workbench/electron-45.1.0`，执行：
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\build.ps1
+```
+
+构建脚本优先读取本机 build-info.json；仓库提供不含本机路径的 build-info.example.json 作为回退。分发时需保留完整程序目录。
+
+## 数据与配置
+
+当前默认数据目录为 `D:/Codex/data/tongpin-workbench`，导出目录为 `D:/Codex/outputs/tongpin-workbench`。运行需要 D 盘可用；其他机器可调整 main.cjs 中默认路径。
+
+API Key 由 Windows 加密保存，渲染页面不接收明文。Codex 登录由 Codex 管理。聊天、密钥、缓存、诊断日志、本机验证报告和绝对构建路径不提交到仓库。
+
+## 代码结构
+
+| 文件 | 职责 |
+| --- | --- |
+| main.cjs / preload.cjs | 原生窗口、托盘、隔离 IPC |
+| ui.html / ui-core.js | 聊天界面和协作队列 |
+| agent-engine.cjs | API、流式回复与工具循环 |
+| codex-bridge.cjs / codex-ui.js | 本机 Codex 与参数选择 |
+| tools.cjs | 项目边界、文件及命令审批 |
+| storage.cjs | 原子保存、密钥加密 |
+| model-catalog.cjs / chat-model.js | 模型发现及会话选择 |
+| usage-ledger.cjs / usage-ui.js | Token 与账户额度 |
+| markdown.js / markdown.css | 受控 Markdown 排版 |
+
+## 验证范围
+
+1.5 版完成 53 项隔离桌面检查及 Codex 标准/快速两次真实短回复验证；1.6 版完成 26 项 Markdown 专项检查。测试报告属于本机验证产物，不包含在仓库中。
+
+## 授权与素材
+
+项目当前声明为 UNLICENSED，未授予公开使用授权。品牌素材来源及许可见 assets/brands/SOURCES.txt 和 LICENSE-lobe-icons.txt。Electron/Chromium 的许可证随打包运行时分发。

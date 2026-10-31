@@ -1,0 +1,44 @@
+/* 原生窗口拖动区域与按钮交互区域分开。 */
+.app-rail, .side-title, .chat-header { -webkit-app-region: drag; }
+button, input, textarea, select, a, .nav-col, .profile-button, .native-traffic { -webkit-app-region: no-drag; }
+.native-traffic button { width:12px;height:12px;border-radius:50%;padding:0;background:#ff6059;border:1px solid #e34f49; }
+.native-traffic button:nth-child(2) { background:#ffbe2f;border-color:#e4a826; }
+.native-traffic button:nth-child(3) { background:#29ca43;border-color:#23b239; }
+.native-traffic button:hover { filter:brightness(.89); }
+.native-traffic button:active { transform:scale(.9); }
+.native-status { margin:0 0 17px;padding:11px 13px;background:#f7f8f4;border-radius:7px;font-size:12px;color:#7d8971;line-height:1.8;overflow-wrap:anywhere; }
+.native-status strong { font-weight:500;color:#48563d; }
+.native-tabs { flex-wrap:wrap;gap:2px; }
+.native-tabs button { padding:13px 10px; }
+.key-row { display:flex;gap:8px; }
+.key-row input { flex:1;min-width:0; }
+.key-row .btn { white-space:nowrap; }
+.key-state { font-size:11px;font-weight:400;color:#7f9e6d;margin-left:8px; }
+.native-project-actions { display:flex;gap:8px;flex-wrap:wrap;margin-bottom:15px; }
+.project-path { font-size:12px;color:#8e9785;padding:10px 0;overflow-wrap:anywhere; }
+.project-row { width:100%;display:flex;align-items:center;text-align:left;gap:10px;padding:11px 9px;border-bottom:1px solid #f0f2ec;font-size:13px; }
+.project-row .file-size { margin-left:auto;color:#a1a896;font-size:10px; }
+.native-editor { resize:vertical;width:100%;min-height:350px;max-height:55vh;padding:13px;border:1px solid #e3e8da;border-radius:7px;font:12px/1.7 Consolas,"Microsoft YaHei",monospace;tab-size:2;white-space:pre; }
+.approval-grid { display:grid;grid-template-columns:1fr 1fr;gap:12px; }
+.approval-grid section { min-width:0; }
+.approval-grid label { font-size:11px;color:#8d9880;display:block;margin-bottom:8px; }
+.approval-grid pre { padding:12px;background:#f6f7f3;border:1px solid #e5e9de;border-radius:6px;white-space:pre;overflow:auto;max-height:47vh;min-height:160px;font:12px/1.7 Consolas,"Microsoft YaHei",monospace;margin:0; }
+.approval-grid section:last-child pre { background:#f0f7ec;border-color:#dce9d4; }
+.approval-code { background:#263025;color:#e6edde;border-radius:7px;padding:15px;white-space:pre-wrap;font:12px/1.8 Consolas,"Microsoft YaHei",monospace;overflow-wrap:anywhere; }
+.native-about { display:flex;align-items:center;gap:12px;margin-bottom:20px; }
+.native-about img { width:48px;height:48px; }
+.native-about b { display:block;font-size:16px;font-weight:500; }
+.native-about small { display:block;font-size:11px;color:#a1aa96;margin-top:6px; }
+.nav-col [data-action="files"].project-ready { color:#69914e; }
+
+/* 按微信桌面版参考图调整阅读比例，正文默认 14px，可在设置继续调整。 */
+.side-title strong { font-size: 16px; }
+.header-name { font-size: 14px; }
+.sender { font-size: 12px; line-height: 16px; margin-bottom: 5px; }
+.msg { gap: 10px; margin-bottom: 16px; }
+.msg .avatar, .human .avatar { width: 36px; height: 36px; flex-basis: 36px; font-size: 24px; }
+.msg .brand-symbol { width: 32px; height: 32px; }
+.bubble { padding: 8px 12px 5px; line-height: 1.55; }
+.human .bubble { padding: 9px 12px 5px; }
+.msg-time { line-height: 10px; margin-top: 4px; }
+.composer textarea { font-size: 14px; }
