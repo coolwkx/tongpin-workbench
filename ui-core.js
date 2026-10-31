@@ -569,7 +569,7 @@ function resizeInput() {
 function renderDrafts() {
   const fs = draftAttachments.get(state.active) || [];
   $('#draft-files').innerHTML = fs.map((f, i) =>
-    `<span class="draft-chip"><span>📎 ${esc(f.name)}</span><button data-action="remove-file" data-index="${i}" title="移除附件">×</button></span>`
+    `<span class="draft-chip">${/^data:image\/(png|jpeg|webp|gif);base64,/.test(f.data)?`<img class="draft-thumb" src="${esc(f.data)}" alt="图片预览">`:""}<span>📎 ${esc(f.name)}</span><button data-action="remove-file" data-index="${i}" title="移除附件">×</button></span>`
   ).join('');
   $('#send').disabled = !chat() || loadingFiles
 }
@@ -1518,21 +1518,30 @@ async function readData(file) {
     fr.readAsDataURL(file)
   })
 }
-async function attachFiles(files) {
-  const c = chat();
-  if (!c) return;
-  const id = c.id;
+// 统一排队，连续粘贴不会互相覆盖，异步读取仍归属粘贴时的会话。
+let attachmentQueue = Promise.resolve();
+function attachFiles(files) {
+  const id = state.active, selected = Array.from(files);
+  if (!chatBy(id) || !selected.length) return Promise.resolve();
+  loadingFiles = true; renderDrafts();
+  attachmentQueue = attachmentQueue.catch(()=>{}).then(()=>attachFilesNow(selected,id));
+  return attachmentQueue;
+}
+async function attachFilesNow(files,id) {
+  if (!chatBy(id)) { loadingFiles=false; renderDrafts(); return; }
   loadingFiles = true;
   renderDrafts();
   try {
-    let selected = draftAttachments.get(id) || [];
+    let selected = draftAttachments.get(id) || [], added=0;
     for (const f of files) {
       const current = JSON.stringify(state).length + JSON.stringify(selected).length;
-      if (f.size > 1.5 * 1024 * 1024 || current + f.size * 1.4 > 4.5 * 1024 * 1024) {
-        toast('附件 ' + f.name + ' 过大；单文件限 1.5 MB，工作区建议小于 4.5 MB', true);
+      const fileLimit=window.tongpin?8:1.5, totalLimit=window.tongpin?48:4.5;
+      if (f.size > fileLimit * 1024 * 1024 || current + f.size * 1.4 > totalLimit * 1024 * 1024) {
+        toast('附件 ' + f.name + ' 过大；单文件限 '+fileLimit+' MB，工作区建议小于 '+totalLimit+' MB', true);
         continue
       }
       let data = await readData(f);
+      if(!chatBy(id))return;
       if (!/^data:[\w.+/-]*;base64,/.test(data)) throw Error('不支持此文件格式');
       selected.push({
         id: uid(),
@@ -1541,10 +1550,10 @@ async function attachFiles(files) {
         type: f.type || 'application/octet-stream',
         data
       });
-      draftAttachments.set(id, selected)
+      draftAttachments.set(id, selected);added++;
     }
     if (id === state.active) renderDrafts();
-    toast('附件已准备，点击发送后保存到会话')
+    if(added)toast('已添加 '+added+' 个附件，点击发送后保存到会话')
   } catch (e) {
     toast(e.message, true)
   } finally {
@@ -1795,6 +1804,20 @@ $('#input').addEventListener('input', () => {
   mentionIndex = 0;
   renderMentions();
   saveDraft()
+});
+// 只拦截包含图片的剪贴板事件，纯文字继续使用浏览器原生粘贴。
+$('#input').addEventListener('paste', e => {
+  const clipboard=e.clipboardData;
+  if(!clipboard)return;
+  const images=Array.from(clipboard.items||[]).filter(item=>item.kind==='file'&&item.type.startsWith('image/')).map(item=>item.getAsFile()).filter(Boolean);
+  if(!images.length)images.push(...Array.from(clipboard.files||[]).filter(file=>file.type.startsWith('image/')));
+  if(!images.length)return;
+  e.preventDefault();
+  const files=images.map((file,index)=>file.name?file:new File([file],'粘贴图片-'+Date.now()+'-'+(index+1)+'.'+(file.type.split('/')[1]||'png'),{type:file.type}));
+  // 同时包含文本和图片时保留纯文字，不注入剪贴板 HTML。
+  const text=clipboard.getData('text/plain');
+  if(text){const input=$('#input');input.setRangeText(text,input.selectionStart,input.selectionEnd,'end');resizeInput();saveDraft();}
+  attachFiles(files);
 });
 $('#input').addEventListener('keydown', e => {
   if (e.isComposing) return;
