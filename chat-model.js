@@ -1,11 +1,13 @@
 'use strict';
 // 连接只保存 URL/Key；模型在输入区按当前会话、当前成员分别选择。
 const chatCatalogs=new Map();
+let claudeLocal={available:false,models:[]};
+const isClaudeTransport=provider=>provider==='anthropic'&&state.settings.anthropicTransport==='claude-code';
 const isCodexTransport=provider=>provider==='openai'&&state.settings.openaiTransport==='codex';
 if(!state.settings.codexSetupVersion){state.settings.openaiTransport='codex';state.settings.codexSetupVersion=1;persist();}
 let renderingModels=false;
 let savingConnections=false,catalogGeneration=0;
-const catalogKey=(provider,base)=>provider+'\n'+base+(isCodexTransport(provider)?'\ncodex':'');
+const catalogKey=(provider,base)=>provider+'\n'+base+(isCodexTransport(provider)?'\ncodex':isClaudeTransport(provider)?'\nclaude-code':'');
 const providerBase=id=>state.settings[id+'Base']||platformDefinitions[id]?.base||'';
 // 一个 Agent 对应一个厂商；聚合接口返回的其他品牌模型不混入选择列表。
 function modelFamily(id){
@@ -16,7 +18,7 @@ function modelFamily(id){
   if(/(?:^|[/.:_-])(?:gpt|chatgpt|codex|o\d)(?:[-_.:/\d]|$)/.test(value))return 'openai';
   return '';
 }
-function modelBelongs(id,provider,allowAlias=false){const family=modelFamily(id);return family?family===provider:allowAlias;}
+function modelBelongs(id,provider,allowAlias=false){if(isClaudeTransport(provider))return claudeLocal.models?.some(m=>m.id===id)||false;const family=modelFamily(id);return family?family===provider:allowAlias;}
 function normalizeWorkbench(){
   if(state.settings.chatLayoutVersion===2)return;
   const presets=[['anthropic','Claude'],['openai','ChatGPT'],['qwen','千问'],['deepseek','DeepSeek']];
@@ -35,7 +37,7 @@ function normalizeWorkbench(){
   // 旧示例群只收起，不删除消息；搜索原群名仍能打开。
   for(const c of state.chats)if(c.id!==group.id&&c.type==='group'&&['产品备忘录','周末去哪儿'].includes(c.name))c.archived=true;
   for(const c of state.chats)for(const [id,route] of Object.entries(c.modelOverrides||{})){
-    const a=agent(id);if(a&&(route.provider!==a.provider||!modelBelongs(route.model,a.provider,true)))c.modelOverrides[id]={provider:a.provider,model:modelBelongs(a.model,a.provider,true)?a.model:''};
+    const a=agent(id);if(a&&!isClaudeTransport(a.provider)&&(route.provider!==a.provider||!modelBelongs(route.model,a.provider,true)))c.modelOverrides[id]={provider:a.provider,model:modelBelongs(a.model,a.provider,true)?a.model:''};
   }
   if(chat()?.archived)state.active=group.id;
   state.settings.chatLayoutVersion=2;persist();
@@ -54,6 +56,7 @@ function modelChoiceGroups(target){
     for(const m of models||[]){const item=typeof m==='string'?{id:m,name:m}:m;if(!item?.id||seen.has(item.id)||!modelBelongs(item.id,a.provider,label!=='接口返回的模型'))continue;seen.add(item.id);items.push(item);}
     if(items.length)groups.push({label,items});
   };
+  if(isClaudeTransport(a.provider)){return [{label:'本机 Claude Code · DeepSeek（实际模型）',items:claudeLocal.models||[]}];}
   if(isCodexTransport(a.provider)){add('本机 Codex 模型目录',entry?.models);return groups;}
   add('接口返回的模型',entry?.models);
   add('手动添加的模型',state.settings.manualModels?.[a.provider]);
@@ -66,7 +69,7 @@ function applyChatModel(provider,model){
   const t=currentModelTarget();if(!t)return;
   if(provider!==agent(t.id).provider)return toast('此会话只使用对应厂商的模型',true);
   if(model&&!modelBelongs(model,provider,true))return toast('请选择此 Agent 对应厂商的模型',true);
-  const field=isCodexTransport(provider)?'codexModelOverrides':'modelOverrides';
+  const field=isClaudeTransport(provider)?'claudeModelOverrides':isCodexTransport(provider)?'codexModelOverrides':'modelOverrides';
   t.c[field]={...(t.c[field]||{}),[t.id]:{provider,model}};
   persist();renderList();renderChatModelBar();
 }
@@ -77,7 +80,7 @@ function renderChatModelBar(){
     if(!bar){bar=document.createElement('div');bar.id='chat-model-bar';bar.className='chat-model-bar';$('.composer').prepend(bar);}
     const target=currentModelTarget();
     if(!target){bar.hidden=true;return;}bar.hidden=false;
-    const {c,id,a}=target,key=catalogKey(a.provider,providerBase(a.provider)),entry=chatCatalogs.get(key),configured=isCodexTransport(a.provider)||!!desktopInfo.secrets[a.provider];
+    const {c,id,a}=target,key=catalogKey(a.provider,providerBase(a.provider)),entry=chatCatalogs.get(key),configured=isClaudeTransport(a.provider)||isCodexTransport(a.provider)||!!desktopInfo.secrets[a.provider];
     const status=entry?.status==='loading'?'读取模型中…':entry?.error?'列表未读取，可手动添加':!configured?'未配置 API Key':entry?.models?'已读取 '+entry.models.length+' 个模型':'Key 已保存';
     bar.innerHTML=`${c.type==='group'?`<label class="model-target-label">成员 <select id="chat-model-agent" aria-label="选择群成员模型">${c.members.map(agent).filter(Boolean).map(member=>`<option value="${esc(member.id)}" ${member.id===id?'selected':''}>${esc(member.name)}</option>`).join('')}</select></label>`:'<span class="model-target-label">本会话模型</span>'}<select id="chat-model-provider" aria-label="选择模型连接" title="先在设置中保存此连接的 URL 和 API Key">${platformIds.map(provider=>`<option value="${provider}" ${a.provider===provider?'selected':''}>${esc(platformName(provider))}</option>`).join('')}</select><select id="chat-model-select" aria-label="选择聊天模型" title="只影响当前会话，下一条消息生效"><option value="">请选择模型</option>${modelOptionHTML(modelChoiceGroups(target))}<option value="__manual__">＋ 手动填写模型 ID…</option></select><button class="model-mini-btn" data-action="chat-model-refresh" title="从当前接口读取模型列表" aria-label="刷新模型列表" ${entry?.status==='loading'?'disabled':''}>↻</button><button class="model-mini-btn" data-action="chat-model-manual" title="手动添加模型 ID" aria-label="手动添加模型">＋</button><button class="model-mini-btn" data-action="chat-model-config" title="配置 URL 和 API Key" aria-label="配置模型连接">${icon('settings')}</button><select id="chat-model-mode" aria-label="运行模式" title="API 模式才会调用真实模型"><option value="demo" ${state.settings.mode==='demo'?'selected':''}>模拟</option><option value="api" ${state.settings.mode==='api'?'selected':''}>API</option></select><span class="model-connection-status ${configured?'configured':''}" title="${esc(entry?.error||'模型列表只用于发现，实际可调用性以平台权限为准；修改只影响本会话。')}">${esc(status)}</span>`;
     $('#chat-model-select').value=a.model?'model:'+a.model:'';
@@ -100,13 +103,13 @@ async function loadChatModels(provider,force=true){
   const generation=catalogGeneration;
   const base=providerBase(provider),key=catalogKey(provider,base),prior=chatCatalogs.get(key);
   if(prior?.status==='loading')return;
-  if(!isCodexTransport(provider)&&!desktopInfo.secrets[provider]){
+  if(!isClaudeTransport(provider)&&!isCodexTransport(provider)&&!desktopInfo.secrets[provider]){
     if(force)toast('请先保存 '+platformName(provider)+' 的 URL 和 API Key',true);
     return;
   }
   chatCatalogs.set(key,{...prior,status:'loading'});renderChatModelBar();
   try{
-    const result=isCodexTransport(provider)?await desktop.codexModels({force}):await desktop.listModels({provider,base,force});
+    const result=isClaudeTransport(provider)?await desktop.claudeCodeStatus():isCodexTransport(provider)?await desktop.codexModels({force}):await desktop.listModels({provider,base,force});
     if(generation!==catalogGeneration)return result;
     chatCatalogs.set(key,{...result,status:'ready'});
     if(isCodexTransport(provider)){
@@ -153,7 +156,7 @@ send=function(){
     for(const target of targets){
       const a=effectiveAgent(c,target.id);
       if(!a.model?.trim()){c.modelTarget=a.id;renderChatModelBar();return toast('请先为 '+a.name+' 选择聊天模型，输入已保留',true);}
-      if(!isCodexTransport(a.provider)&&!desktopInfo.secrets[a.provider]){c.modelTarget=a.id;renderChatModelBar();return toast('请先配置 '+platformName(a.provider)+' 的 URL 和 API Key，输入已保留',true);}
+      if(!isClaudeTransport(a.provider)&&!isCodexTransport(a.provider)&&!desktopInfo.secrets[a.provider]){c.modelTarget=a.id;renderChatModelBar();return toast('请先配置 '+platformName(a.provider)+' 的 URL 和 API Key，输入已保留',true);}
     }
   }
   sendBeforeModels();

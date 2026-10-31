@@ -1,6 +1,6 @@
 # 同频工作台 · Tongpin Workbench
 
-微信风格的 Windows 多 Agent 协作聊天工作台。当前版本 **1.7.1**，使用 Electron 与原生 HTML/CSS/JavaScript，应用代码没有运行时 npm 依赖。
+微信风格的 Windows 多 Agent 协作聊天工作台。当前版本 **1.8.0**，使用 Electron 与原生 HTML/CSS/JavaScript，应用代码没有运行时 npm 依赖。
 
 ## 功能
 
@@ -65,3 +65,9 @@ API Key 由 Windows 加密保存，渲染页面不接收明文。Codex 登录由
 群聊点击「协作任务」，分配规划、开发、测试、审核负责人并开启执行模式。开发实际写文件，测试运行命令，审核实际读文件；只有证据门槛满足才进入人工验收。支持一次返工、轮次限制、断点继续和历史记录。详见 [协作任务说明](协作任务说明.md)。
 
 输入框支持 Ctrl+V 粘贴截图和图片，显示缩略图，可移除或随消息发送；普通文字粘贴保持原生行为。桌面附件单个上限 8 MB，工作区建议不超过 48 MB。
+
+## 本机 Claude Code + DeepSeek
+
+工作台可直接启动本机 Claude Code，无需打开 VS Code。自动识别 `D:\ClaudeCode-DeepSeek` 启动器配置及当前用户安装的 Claude Code；通过当前 Windows 用户解密已有 DeepSeek 配置，仅在主进程和子进程内使用，不传入网页、不写入仓库。实际模型和计费属于 DeepSeek，聊天界面明确标注。支持独立模型选择、强度、流式回复、图片、用量、停止和工作台 MCP 工具。原客户端配置保持原样。
+
+本机连接禁用 Claude Code 内置工具、插件和旧 MCP 配置；仅开放当前 Agent 的工作台工具，写入/命令仍需工作台审批。审核任务沿用只读限制。可在 Claude 聊天中切换回 Anthropic API，两个连接的会话模型独立保存。

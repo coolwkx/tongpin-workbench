@@ -172,6 +172,8 @@ async function desktopApiReply(c,a,job) {
     job.lastEvidence=result.evidence||[];
     if(job.taskContext)message.taskId=job.taskContext.id;
     if(result.performance)message.performance=result.performance;
+    if(result.actualProvider)message.actualProvider=result.actualProvider;
+    if(result.transport)message.transport=result.transport;
     updateStream(c,message);
     persist();renderList();return result.text;
   } catch(e){if(job.controller.signal.aborted)throw new DOMException('已停止','AbortError');throw e;}

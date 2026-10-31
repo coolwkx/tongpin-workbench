@@ -10,6 +10,8 @@ const {UsageLedger}=require('./usage-ledger.cjs');
 const {PROVIDERS}=require('./providers.cjs');
 const {ModelCatalog}=require('./model-catalog.cjs');
 const {CodexBridge}=require('./codex-bridge.cjs');
+const {ClaudeBridge}=require('./claude-bridge.cjs');
+let claudeCode=null;
 let codex=null;
 
 const smoke=process.argv.includes('--smoke-test');
@@ -63,6 +65,7 @@ function installIPC(){
   handle('get-info',info);
   handle('list-provider-models',args=>catalog.get(args));
   handle('codex-status',()=>codex.status());
+  handle('claude-code-status',()=>claudeCode.status());
   handle('codex-models',args=>codex.listModels(!!args?.force));
   handle('codex-login',async()=>{
     const result=await codex.login();
@@ -138,7 +141,8 @@ function installIPC(){
     if(data.taskContext&&['plan','review'].includes(data.taskContext.stage)){data.agent={...data.agent,readOnlyTask:true,tools:{...data.agent.tools,code:false}};}
     const controller=new AbortController();active.set(data.id,controller);
     let receivedText='';const evidence=[];
-    usage.start({id:data.id,agentId:data.agent.id,agentName:data.agent.name,chatId:data.chatId,provider:data.agent.provider,model:data.agent.model,mode:data.agent.provider==='openai'&&data.settings?.openaiTransport==='codex'?'codex':'api',
+    const localClaude=data.agent.provider==='anthropic'&&data.settings?.anthropicTransport==='claude-code';
+    usage.start({id:data.id,agentId:data.agent.id,agentName:data.agent.name,chatId:data.chatId,provider:localClaude?'deepseek':data.agent.provider,model:data.agent.model,mode:localClaude?'claude-code':data.agent.provider==='openai'&&data.settings?.openaiTransport==='codex'?'codex':'api',
       prompt:data.agent.role+'\n'+data.goal+'\n'+JSON.stringify(data.history)});
     const emit=value=>{
       if(value.type==='tool-result'){const r=value.result||{};const compact={...r};for(const k of ['text','stdout','stderr','output'])if(typeof compact[k]==='string')compact[k]=compact[k].slice(-12000);if(evidence.length<80)evidence.push({name:value.name,failed:!!value.failed,result:compact,time:Date.now()});}
@@ -147,7 +151,7 @@ function installIPC(){
       if(value.type==='usage')usage.progress(data.id,{usage:value.usage});
       send('agent-event',{id:data.id,...value});
     };
-    try{const runner=data.agent.provider==='openai'&&data.settings?.openaiTransport==='codex'?codex:engine;
+    try{const runner=localClaude?claudeCode:data.agent.provider==='openai'&&data.settings?.openaiTransport==='codex'?codex:engine;
       const result=await runner.run(data,controller.signal,emit);result.evidence=evidence;usage.progress(data.id,{usage:result.usage});usage.finish(data.id,'success',result.text);emit({type:'done',...result});return result;}
     catch(e){usage.finish(data.id,controller.signal.aborted?'cancelled':'error',receivedText);emit({type:controller.signal.aborted?'cancelled':'error',message:e.message});throw e;}
     finally{active.delete(data.id);send('usage-updated',usage.summary());}
@@ -207,6 +211,7 @@ else {
     tools=new ProjectTools(()=>prefs.workspaceRoot,approve,log);
     engine=new AgentEngine(vault,tools,()=>prefs.workspaceRoot);
     codex=new CodexBridge(store,tools,()=>prefs.workspaceRoot);
+    claudeCode=new ClaudeBridge(store,tools,()=>prefs.workspaceRoot);
     codex.on('status',value=>send('codex-status-updated',value));
     installIPC();
     session.defaultSession.setPermissionRequestHandler((_wc,permission,callback)=>callback(permission==='media'));

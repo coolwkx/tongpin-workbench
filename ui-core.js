@@ -209,7 +209,7 @@ function validate(x) {
         'group', 'direct'
       ].includes(c.type) || !Array.isArray(c.members) || !Array.isArray(c.messages) || c.members.some(id => !
         ids.has(id)) || (c.type === 'direct' && c.members.length > 1)) throw Error('会话数据格式不正确');
-    for(const routeField of ['modelOverrides','codexModelOverrides'])if (c[routeField] !== undefined) {
+    for(const routeField of ['modelOverrides','codexModelOverrides','claudeModelOverrides'])if (c[routeField] !== undefined) {
       const routes=c[routeField];
       if (!routes || typeof routes !== 'object' || Array.isArray(routes)) throw Error('会话模型配置格式不正确');
       for (const [id, route] of Object.entries(routes)) {
@@ -342,14 +342,14 @@ function human() {
 function effectiveAgent(c, id, overrides = c?.modelOverrides) {
   const original = agent(id);
   if (!original) return undefined;
-  const candidate = arguments.length<3&&c&&original.provider==='openai'&&state.settings.openaiTransport==='codex'
+  const candidate = arguments.length<3&&c&&original.provider==='anthropic'&&state.settings.anthropicTransport==='claude-code'?c.claudeModelOverrides?.[id]||{provider:'anthropic',model:''}:arguments.length<3&&c&&original.provider==='openai'&&state.settings.openaiTransport==='codex'
     ?c.codexModelOverrides?.[id]||{provider:'openai',model:''}:overrides && Object.hasOwn(overrides, id) ? overrides[id] : null;
   const route = candidate?.provider === original.provider ? candidate : null;
   if (!route) return original;
   const result = {...original, provider:route.provider, model:route.model};
   if (!original.customAvatar && (original.avatar?.startsWith('brand:') || ['✳','⬡','🤖','🟠','🐋'].includes(original.avatar))) {
     const model=route.model;
-    const brand=/^claude/i.test(model)?'claude':/^qwen/i.test(model)?'qwen':/^deepseek/i.test(model)?'deepseek':/^(gpt-|o[134](?:-|$)|codex)/i.test(model)?'openai':route.provider==='anthropic'?'claude':route.provider;
+    const brand=original.provider==='anthropic'&&state.settings.anthropicTransport==='claude-code'?'claude':/^claude/i.test(model)?'claude':/^qwen/i.test(model)?'qwen':/^deepseek/i.test(model)?'deepseek':/^(gpt-|o[134](?:-|$)|codex)/i.test(model)?'openai':route.provider==='anthropic'?'claude':route.provider;
     result.avatar='brand:'+brand;result.avatarStyle='';
   }
   return result;
@@ -640,7 +640,7 @@ function startTask(c, text, force = false) {
     demo: state.settings.mode === 'demo',
     demoFlow: force,
     ids: c.members.slice(),
-    modelOverrides: JSON.parse(JSON.stringify({...c.modelOverrides,...(state.settings.openaiTransport==='codex'?c.codexModelOverrides:{})})),
+    modelOverrides: JSON.parse(JSON.stringify({...c.modelOverrides,...(state.settings.openaiTransport==='codex'?c.codexModelOverrides:{}),...(state.settings.anthropicTransport==='claude-code'?c.claudeModelOverrides:{})})),
     config: {
       ...state.settings,
       codexOptions: JSON.parse(JSON.stringify(Object.fromEntries(c.members.map(id=>[id,{purpose:c.type==='direct'?'chat':'code',...(c.codexOptions?.[id]||{})}]))))

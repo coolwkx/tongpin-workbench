@@ -18,6 +18,7 @@ contextBridge.exposeInMainWorld('tongpin',{
   info:()=>invoke('get-info'),
   listModels:args=>invoke('list-provider-models',args),
   codexStatus:()=>invoke('codex-status'),
+  claudeCodeStatus:()=>invoke('claude-code-status'),
   codexModels:args=>invoke('codex-models',args),
   codexLogin:()=>invoke('codex-login'),
   onCodexStatus:fn=>listen('codex-status-updated',fn),
