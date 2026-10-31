@@ -1,7 +1,7 @@
 {
   "name": "tongpin-workbench",
   "productName": "同频工作台",
-  "version": "1.8.0",
+  "version": "1.8.1",
   "description": "独立桌面的多 Agent 协作聊天工作台",
   "main": "main.cjs",
   "author": "Tongpin Workspace",
